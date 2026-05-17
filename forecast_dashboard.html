@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>📊 Forecast Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: #f5f5f5;
+            padding: 20px;
+            color: #333;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #1a237e 0%, #283593 100%);
+            color: white;
+            padding: 24px;
+            border-radius: 12px;
+            margin-bottom: 24px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            font-size: 28px;
+            margin-bottom: 8px;
+        }
+        
+        .header p {
+            font-size: 14px;
+            opacity: 0.9;
+        }
+        
+        .kpi-summary {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        
+        .kpi-card {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            border-left: 4px solid;
+        }
+        
+        .kpi-card.income { border-left-color: #2e7d32; }
+        .kpi-card.expense { border-left-color: #c62828; }
+        .kpi-card.saldo { border-left-color: #1565c0; }
+        .kpi-card.rate { border-left-color: #f57f17; }
+        
+        .kpi-label {
+            font-size: 12px;
+            font-weight: 600;
+            color: #999;
+            text-transform: uppercase;
+            margin-bottom: 8px;
+        }
+        
+        .kpi-value {
+            font-size: 24px;
+            font-weight: 700;
+            color: #333;
+            margin-bottom: 4px;
+        }
+        
+        .kpi-meta {
+            font-size: 12px;
+            color: #999;
+        }
+        
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 24px;
+            margin-bottom: 24px;
+        }
+        
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        
+        .card h2 {
+            font-size: 16px;
+            margin-bottom: 16px;
+            color: #333;
+        }
+        
+        .chart-container {
+            position: relative;
+            height: 300px;
+            margin-bottom: 16px;
+        }
+        
+        .category-forecast {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        
+        .category-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px;
+            background: #f9f9f9;
+            border-radius: 6px;
+            font-size: 13px;
+        }
+        
+        .category-name {
+            font-weight: 500;
+            flex: 1;
+        }
+        
+        .category-value {
+            font-weight: 600;
+            color: #1a237e;
+            text-align: right;
+            min-width: 100px;
+        }
+        
+        .confidence-bar {
+            width: 100%;
+            height: 4px;
+            background: #e0e0e0;
+            border-radius: 2px;
+            margin-top: 4px;
+            overflow: hidden;
+        }
+        
+        .confidence-fill {
+            height: 100%;
+            background: #4caf50;
+            width: 0%;
+        }
+        
+        .trend {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            font-weight: 600;
+            margin-top: 8px;
+        }
+        
+        .trend.increasing {
+            background: #c8e6c9;
+            color: #2e7d32;
+        }
+        
+        .trend.decreasing {
+            background: #ffcdd2;
+            color: #c62828;
+        }
+        
+        .trend.stable {
+            background: #e1f5fe;
+            color: #0277bd;
+        }
+        
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #999;
+        }
+        
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid #e0e0e0;
+            border-top: 4px solid #1a237e;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 16px;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        .error {
+            background: #ffebee;
+            border: 1px solid #ef9a9a;
+            color: #c62828;
+            padding: 16px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        
+        .timestamp {
+            text-align: center;
+            font-size: 12px;
+            color: #999;
+            margin-top: 24px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📊 Forecast Dashboard</h1>
+            <p>Prediksi pemasukan & pengeluaran bulan depan dengan AI</p>
+        </div>
+        
+        <div id="content">
+            <div class="loading">
+                <div class="spinner"></div>
+                <div>Loading forecast...</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const FORECAST_URL = "https://script.google.com/macros/s/AKfycbyWGDcxY96kg4IhPTlJ-tXyPhRd9OMsPDYN00sk6ZkOQhFZA_7E9VB3tFACYaiGDTo/exec";
+        
+        function formatCurrency(num) {
+            return new Intl.NumberFormat('id-ID', {
+                style: 'currency',
+                currency: 'IDR',
+                minimumFractionDigits: 0,
+                maximumFractionDigits: 0
+            }).format(num);
+        }
+        
+        function formatPercent(num) {
+            return (num * 100).toFixed(1) + '%';
+        }
+        
+        function renderDashboard(data) {
+            const content = document.getElementById('content');
+            
+            const pemasukan = data.pemasukan;
+            const pengeluaran = data.pengeluaran;
+            const saldo = data.saldoPrediksi;
+            const savingsRate = data.savingsRate;
+            
+            let html = `
+                <div class="kpi-summary">
+                    <div class="kpi-card income">
+                        <div class="kpi-label">📥 Prediksi Pemasukan</div>
+                        <div class="kpi-value">${formatCurrency(pemasukan.total)}</div>
+                        <div class="kpi-meta">Trend: ${pemasukan.trend} • Samples: ${Object.keys(pemasukan.byCategory).length} kategori</div>
+                    </div>
+                    <div class="kpi-card expense">
+                        <div class="kpi-label">📤 Prediksi Pengeluaran</div>
+                        <div class="kpi-value">${formatCurrency(pengeluaran.total)}</div>
+                        <div class="kpi-meta">Trend: ${pengeluaran.trend} • Samples: ${Object.keys(pengeluaran.byCategory).length} kategori</div>
+                    </div>
+                    <div class="kpi-card saldo">
+                        <div class="kpi-label">🏦 Prediksi Saldo</div>
+                        <div class="kpi-value">${formatCurrency(saldo)}</div>
+                        <div class="kpi-meta">${saldo >= 0 ? '✅ Surplus' : '⚠️ Deficit'}</div>
+                    </div>
+                    <div class="kpi-card rate">
+                        <div class="kpi-label">💹 Savings Rate</div>
+                        <div class="kpi-value">${formatPercent(savingsRate)}</div>
+                        <div class="kpi-meta">Model: Ensemble (4 methods)</div>
+                    </div>
+                </div>
+                
+                <div class="grid">
+                    <!-- Pemasukan Chart -->
+                    <div class="card">
+                        <h2>Prediksi Pemasukan per Kategori</h2>
+                        <div class="category-forecast">
+            `;
+            
+            const pemasukanCategories = Object.entries(pemasukan.byCategory)
+                .sort(([,a], [,b]) => b.predicted - a.predicted);
+            
+            for (const [cat, data] of pemasukanCategories) {
+                const confidence = Math.round(data.confidence * 100);
+                html += `
+                    <div class="category-item">
+                        <div>
+                            <div class="category-name">${cat}</div>
+                            <div class="confidence-bar">
+                                <div class="confidence-fill" style="width: ${confidence}%;"></div>
+                            </div>
+                        </div>
+                        <div class="category-value">${formatCurrency(data.predicted)}</div>
+                    </div>
+                `;
+            }
+            
+            html += `
+                        </div>
+                    </div>
+                    
+                    <!-- Pengeluaran Chart -->
+                    <div class="card">
+                        <h2>Prediksi Pengeluaran per Kategori</h2>
+                        <div class="category-forecast">
+            `;
+            
+            const pengeluaranCategories = Object.entries(pengeluaran.byCategory)
+                .sort(([,a], [,b]) => b.predicted - a.predicted);
+            
+            for (const [cat, data] of pengeluaranCategories) {
+                const confidence = Math.round(data.confidence * 100);
+                html += `
+                    <div class="category-item">
+                        <div>
+                            <div class="category-name">${cat}</div>
+                            <div class="confidence-bar">
+                                <div class="confidence-fill" style="width: ${confidence}%;"></div>
+                            </div>
+                        </div>
+                        <div class="category-value">${formatCurrency(data.predicted)}</div>
+                    </div>
+                `;
+            }
+            
+            html += `
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="grid">
+                    <!-- Analisis -->
+                    <div class="card">
+                        <h2>📈 Analisis Trend & Volatility</h2>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                            <div>
+                                <div style="font-size: 12px; color: #999; margin-bottom: 4px;">Pemasukan</div>
+                                <div style="font-size: 14px; font-weight: 600; margin-bottom: 4px;">Trend: ${pemasukan.trend}</div>
+                                <div class="trend ${pemasukan.trend}">${pemasukan.trend.toUpperCase()}</div>
+                                <div style="font-size: 12px; color: #999; margin-top: 12px;">Volatility: ${(pemasukan.volatility * 100).toFixed(1)}%</div>
+                            </div>
+                            <div>
+                                <div style="font-size: 12px; color: #999; margin-bottom: 4px;">Pengeluaran</div>
+                                <div style="font-size: 14px; font-weight: 600; margin-bottom: 4px;">Trend: ${pengeluaran.trend}</div>
+                                <div class="trend ${pengeluaran.trend}">${pengeluaran.trend.toUpperCase()}</div>
+                                <div style="font-size: 12px; color: #999; margin-top: 12px;">Volatility: ${(pengeluaran.volatility * 100).toFixed(1)}%</div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Confidence -->
+                    <div class="card">
+                        <h2>🎯 Model Accuracy</h2>
+                        <div style="font-size: 13px; line-height: 1.8; color: #666;">
+                            <div><strong>Model:</strong> Ensemble (4 methods)</div>
+                            <div><strong>Weighting:</strong></div>
+                            <div style="margin-left: 12px; font-size: 12px;">
+                                • Simple Avg: 20%<br>
+                                • Trend: 25%<br>
+                                • Exponential Smoothing: 30%<br>
+                                • Seasonal: 25%
+                            </div>
+                            <div style="margin-top: 12px;"><strong>Confidence:</strong> Based on sample size & variance</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="timestamp">Generated: ${new Date().toLocaleString('id-ID')}</div>
+            `;
+            
+            content.innerHTML = html;
+        }
+        
+        async function loadForecast() {
+            const content = document.getElementById('content');
+            
+            try {
+                // Try fetch
+                const response = await fetch(FORECAST_URL);
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+                
+                const data = await response.json();
+                renderDashboard(data);
+                
+            } catch (error) {
+                console.error('Error:', error);
+                
+                // Try JSONP
+                try {
+                    window.forecastCallback = function(data) {
+                        renderDashboard(data);
+                    };
+                    
+                    const script = document.createElement('script');
+                    script.src = FORECAST_URL + '?callback=forecastCallback';
+                    script.onerror = () => {
+                        content.innerHTML = `
+                            <div class="error">
+                                ⚠️ Error loading forecast
+                                <div style="font-size: 12px; margin-top: 8px;">${error.message}</div>
+                            </div>
+                        `;
+                    };
+                    document.body.appendChild(script);
+                    
+                } catch (e) {
+                    content.innerHTML = `
+                        <div class="error">
+                            ⚠️ Error loading forecast
+                            <div style="font-size: 12px; margin-top: 8px;">${error.message}</div>
+                        </div>
+                    `;
+                }
+            }
+        }
+        
+        document.addEventListener('DOMContentLoaded', loadForecast);
+    </script>
+</body>
+</html>
